@@ -25,21 +25,25 @@ export function useTrackLyrics(track: LibraryTrack | undefined, enabled: boolean
   return available && state?.trackId === trackId && state?.artworkUrl === artworkUrl ? state?.result : undefined
 }
 
-export function LyricsDrawer({ track, result, close, closeButton, openTextMusic }: {
+export function LyricsDrawer({ track, result, open, close, closeButton, openTextMusic }: {
   track: LibraryTrack | undefined
   result: LyricsResult
+  open: boolean
   close(): void
   closeButton: RefObject<HTMLButtonElement | null>
   openTextMusic(): void
 }) {
-  return <aside id="song-lyrics" className="lyrics-drawer" aria-labelledby="song-lyrics-heading">
+  const [hasOpened, setHasOpened] = useState(false)
+  if (open && !hasOpened) setHasOpened(true)
+  return <aside id="song-lyrics" className="lyrics-drawer" aria-labelledby="song-lyrics-heading" hidden={!open} inert={!open}>
+    {hasOpened && <>
     <header className="queue-heading">
       <h2 id="song-lyrics-heading">Текст песни</h2>
       <IconButton ref={closeButton} icon="close" label="Закрыть текст песни" onClick={close} />
     </header>
     <div className="queue-body lyrics-drawer-body" key={track?.id} tabIndex={0}>
       {track && <div className="lyrics-track">
-        <Artwork key={track.artworkUrl} url={track.artworkUrl} eager />
+        <Artwork url={track.artworkUrl} eager />
         <div className="min-w-0">
           <p className="track-name truncate" title={track.title}>{track.title}</p>
           {track.artist && <p className="muted truncate" title={track.artist}>{track.artist}</p>}
@@ -50,6 +54,7 @@ export function LyricsDrawer({ track, result, close, closeButton, openTextMusic 
     {track && <div className="lyrics-drawer-actions">
       <button type="button" className="secondary" onClick={openTextMusic}>Открыть текстомузыку</button>
     </div>}
+    </>}
   </aside>
 }
 
@@ -103,12 +108,14 @@ function TimedLyrics({ lines, active, audio, canSeek, seek }: {
   const [follow, setFollow] = useState(true)
   const currentLine = useRef<HTMLLIElement>(null)
   const list = useRef<HTMLOListElement>(null)
+  const recenterOnResume = useRef(false)
   const resumeTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined)
 
   useEffect(() => () => clearTimeout(resumeTimer.current), [])
 
   function pauseFollowing() {
     clearTimeout(resumeTimer.current)
+    recenterOnResume.current = true
     setFollow(false)
     resumeTimer.current = setTimeout(() => setFollow(true), 5000)
   }
@@ -126,8 +133,14 @@ function TimedLyrics({ lines, active, audio, canSeek, seek }: {
     const line = currentLine.current
     const scroller = list.current
     if (!scroller) return
-    const top = line ? scroller.scrollTop + line.getBoundingClientRect().top -
-      scroller.getBoundingClientRect().top + (line.offsetHeight - scroller.clientHeight) / 2 : 0
+    const view = scroller.getBoundingClientRect()
+    const bounds = line?.getBoundingClientRect()
+    const recenter = recenterOnResume.current
+    recenterOnResume.current = false
+    if (!recenter && bounds && bounds.top >= view.top + scroller.clientHeight * .25 &&
+      bounds.bottom <= view.bottom - scroller.clientHeight * .25) return
+    const top = bounds ? scroller.scrollTop + bounds.top - view.top +
+      (bounds.height - scroller.clientHeight) / 2 : 0
     scroller.scrollTo({
       top,
       behavior: window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'instant' : 'smooth',

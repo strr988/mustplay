@@ -38,10 +38,10 @@ export function Player({ playback, hasTracks, liked, likeDisabled, toggleLike, q
     <div className="now-playing">
       {track ? <button ref={fullPlayerButton} className="player-cover-button" type="button" aria-label="На весь экран"
         title="На весь экран" aria-haspopup="dialog" onClick={openFullPlayer}>
-        <Artwork key={track.artworkUrl} url={track.artworkUrl} eager />
+        <Artwork url={track.artworkUrl} eager />
         <span className="player-cover-expand"><Icon name="expand" /></span>
       </button> : <Artwork url={null} eager />}
-      <div className="player-track">
+      <div className="player-track" key={track?.id}>
         <p className="track-name truncate" title={track?.title}>{track?.title ?? 'Трек не выбран'}</p>
         <p className="muted truncate" title={track?.artist ?? undefined}>{track?.artist || (track ? 'Неизвестный исполнитель' : 'Выберите трек в библиотеке')}</p>
         {context && <p className="player-context truncate" role="status" title={context}>{context}</p>}
@@ -59,7 +59,7 @@ export function Player({ playback, hasTracks, liked, likeDisabled, toggleLike, q
       <SleepMenu playback={playback} />
       <SoundMenu sound={playback.sound} saving={playback.savingSoundEffect} error={playback.soundEffectError}
         changeEffect={playback.changeSoundEffect} changeReverb={playback.changeReverb} />
-      <IconButton ref={lyricsButton} icon="lyrics" label="Текст песни" aria-expanded={lyricsOpen}
+      <IconButton ref={lyricsButton} icon="lyrics" className="lyrics-button" label="Текст песни" aria-expanded={lyricsOpen}
         aria-controls="song-lyrics" disabled={!track && !lyricsOpen} onClick={toggleLyrics} />
       <VolumeControl volume={volume} toggleMute={playback.toggleMute} setVolumeLevel={playback.setVolumeLevel} />
       <button type="button" className="queue-toggle secondary" ref={queueButton} aria-expanded={queueOpen}

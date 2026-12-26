@@ -10,6 +10,7 @@ export function SleepMenu({ playback }: { playback: ReturnType<typeof usePlaybac
   const [open, setOpen] = useState(false)
   return <>
     <IconButton icon="timer" label="Таймер сна" popoverTarget={id} aria-controls={id}
+      className="sleep-button" title={playback.sleep ? 'Таймер сна включён' : 'Таймер сна'}
       data-active={!!playback.sleep || undefined} />
     <div id={id} className="sound-menu sleep-menu" popover="auto" onToggle={event => setOpen(event.newState === 'open')}>
       {open && <SleepControls playback={playback} />}

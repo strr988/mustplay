@@ -31,14 +31,14 @@ export function SoundMenu({ className, ...controls }: SoundControls & { classNam
 export function SoundSettingsFields({ sound, saving = false, error, changeEffect, changeReverb }: SoundControls) {
   const effect = sound?.effect ?? 'original'
   return <>
-    <label className="sound-control">
+    <label className="sound-control" data-active={effect !== 'original'}>
       <span>Пресет</span>
       <select className="player-select" aria-label="Звуковой эффект" value={effect} disabled={!sound || saving}
         onChange={event => changeEffect(event.currentTarget.value as SoundEffect)}>
         {soundEffects.map(value => <option key={value} value={value}>{labels[value]} · {formatRate.format(soundEffectRates[value])}×</option>)}
       </select>
     </label>
-    <label className="sound-control reverb-control">
+    <label className="sound-control reverb-control" data-active={sound?.reverb[effect] ?? false}>
       <span>Reverb</span>
       <input type="checkbox" role="switch" checked={sound?.reverb[effect] ?? false} disabled={!sound || saving}
         onChange={event => changeReverb(effect, event.currentTarget.checked)} />

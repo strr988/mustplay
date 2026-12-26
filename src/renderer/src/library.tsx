@@ -1,6 +1,7 @@
 import { useId, useMemo, useRef, useState } from 'react'
 import type { ImportIssue, LibraryTrack, MusicFolder } from '../../shared/contracts'
 import { Artwork } from './artwork'
+import { useActionFeedback } from './action-feedback'
 import { EmptyState } from './empty-state'
 import { Icon, IconButton, LikeButton } from './icons'
 import { sortFields, visibleTracks } from './library-view'
@@ -30,7 +31,7 @@ export function Library({ tracks, loading, loadFailed, retryLoad, scan, notice, 
   notice?: { text: string; processed?: number }
   issues: ImportIssue[]
   importFolder: () => void
-  rescanLibrary: () => void
+  rescanLibrary: () => Promise<boolean>
   activeId?: string
   playing: boolean
   ready: boolean
@@ -38,10 +39,11 @@ export function Library({ tracks, loading, loadFailed, retryLoad, scan, notice, 
   likeDisabled: boolean
   toggleLike: (id: string) => void
   select: (id: string) => void
-  addToQueue: (id: string, next: boolean) => void
+  addToQueue: (id: string, next: boolean) => boolean
   addToPlaylist: (id: string) => void
 }) {
   const [query, setQuery] = useState('')
+  const searchInput = useRef<HTMLInputElement>(null)
   const [sortField, setSortField] = useState<SortField | ''>('')
   const [direction, setDirection] = useState<SortDirection>('asc')
   const [requestedPage, setPage] = useState(0)
@@ -50,11 +52,15 @@ export function Library({ tracks, loading, loadFailed, retryLoad, scan, notice, 
   const page = Math.min(requestedPage, Math.max(0, Math.ceil(shown.length / pageSize) - 1))
   const tableStart = useRef<HTMLDivElement>(null)
   const folderMenuId = useId()
+  const [refreshed, showRefresh] = useActionFeedback<boolean>()
   const folderMenuButton = useRef<HTMLButtonElement>(null)
   const actions = <div className="library-folder-actions">
-    <button type="button" className="secondary" onClick={rescanLibrary} disabled={!!scan || loading}
-      title="Перечитать импортированные папки">
-      <Icon name="refresh" />{scan === 'rescan' ? 'Обновляем…' : 'Обновить'}
+    <button type="button" className="secondary library-refresh" data-scanning={scan === 'rescan'}
+      data-confirmed={!!refreshed} aria-busy={scan === 'rescan'} onClick={async () => {
+        showRefresh(null)
+        if (await rescanLibrary()) showRefresh(true)
+      }} disabled={!!scan || loading} title="Перечитать импортированные папки">
+      <Icon key={refreshed ? 'check' : 'refresh'} name={refreshed ? 'check' : 'refresh'} />{scan === 'rescan' ? 'Обновляем…' : 'Обновить'}
     </button>
     <button type="button" className="primary" onClick={importFolder} disabled={!!scan || loading}>
       <Icon name="folder" />{scan === 'import' ? 'Импорт…' : 'Добавить папку'}
@@ -106,7 +112,7 @@ export function Library({ tracks, loading, loadFailed, retryLoad, scan, notice, 
         <div className="library-tools">
           <label className="search-control">
             <Icon name="search" />
-            <input type="search" aria-label="Поиск по библиотеке" placeholder="Название, исполнитель или альбом"
+            <input ref={searchInput} type="search" aria-label="Поиск по библиотеке" placeholder="Название, исполнитель или альбом"
               value={query} onChange={event => { setQuery(event.currentTarget.value); setPage(0) }} />
           </label>
           <label className="sort-control">
@@ -124,7 +130,10 @@ export function Library({ tracks, loading, loadFailed, retryLoad, scan, notice, 
             onClick={() => { setDirection(previous => previous === 'asc' ? 'desc' : 'asc'); setPage(0) }} />
         </div>
         {shown.length === 0 ? <EmptyState icon="search" title="Треки не найдены"
-          action={<button type="button" className="secondary" onClick={() => setQuery('')}>Очистить поиск</button>}>
+          action={<button type="button" className="secondary" onClick={() => {
+            setQuery('')
+            searchInput.current?.focus()
+          }}>Очистить поиск</button>}>
           Попробуйте поискать по другому названию, исполнителю или альбому.
         </EmptyState> :
           <div ref={tableStart} className="track-results">
@@ -145,7 +154,9 @@ export function Library({ tracks, loading, loadFailed, retryLoad, scan, notice, 
                   aria-label={track.title} aria-current={current ? 'true' : undefined} title={track.title}>
                   <span className="track-cover">
                     <Artwork key={track.artworkUrl} url={track.artworkUrl} />
-                    {current && <span className="playing-mark" aria-hidden="true"><Icon name={playing ? 'wave' : 'pause'} /></span>}
+                    {current && <span className="playing-mark" data-playing={playing} aria-hidden="true">
+                      <i /><i /><i />
+                    </span>}
                   </span>
                   <span className="track-text">
                     <span className="track-name truncate">{track.title}</span>
@@ -160,7 +171,7 @@ export function Library({ tracks, loading, loadFailed, retryLoad, scan, notice, 
                     disabled={likeDisabled} onClick={() => toggleLike(track.id)} />
                   <TrackQueueActions title={track.title} disabled={!ready}
                     add={next => addToQueue(track.id, next)} />
-                  <IconButton icon="addToPlaylist" label={'Добавить в плейлист: ' + track.title}
+                  <IconButton icon="addToPlaylist" data-track-action="playlist" label={'Добавить в плейлист: ' + track.title}
                     title="Добавить в плейлист" onClick={() => addToPlaylist(track.id)} />
                 </div></td>
               </tr>

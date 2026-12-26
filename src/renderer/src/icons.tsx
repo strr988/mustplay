@@ -59,7 +59,9 @@ const drawings = {
   next: <><path d="m6 5 10 7-10 7z" fill="currentColor" /><path d="M19 5v14" /></>,
   shuffle: <path d="M3 6h3c4 0 6 12 11 12h4m-4-4 4 4-4 4M3 18h3c1.2 0 2.2-1 3-2.4M14 8c.8-1.1 1.8-2 3-2h4m-4-4 4 4-4 4" />,
   repeat: <path d="m16 2 4 4-4 4m4-4H7a4 4 0 0 0-4 4v2m5 10-4-4 4-4m-4 4h13a4 4 0 0 0 4-4v-2" />,
-  volume: <path d="M3 9h4l5-4v14l-5-4H3zm13 0a4 4 0 0 1 0 6m2-9a8 8 0 0 1 0 12" />,
+  volume: <><path d="M3 9h4l5-4v14l-5-4H3z" />
+    <path className="volume-wave-near" d="M16 9a4 4 0 0 1 0 6" />
+    <path className="volume-wave-far" d="M18 6a8 8 0 0 1 0 12" /></>,
   mute: <path d="M3 9h4l5-4v14l-5-4H3zm13 1 5 5m0-5-5 5" />,
 } satisfies Record<string, ReactNode>
 
@@ -95,5 +97,5 @@ export function IconButton({ icon, label, title = label, className, decoration, 
   decoration?: ReactNode
 }) {
   return <button type="button" className={className ? 'icon-button ' + className : 'icon-button'}
-    aria-label={label} title={title} {...props}>{decoration}<Icon name={icon} /></button>
+    aria-label={label} title={title} {...props}>{decoration}<Icon key={icon} name={icon} /></button>
 }

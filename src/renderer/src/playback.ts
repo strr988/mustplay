@@ -485,13 +485,14 @@ export function usePlayback(tracks: LibraryTrack[], markUnavailable: (trackId: s
     else pause()
   }
 
-  function addToQueue(trackId: string, next: boolean): void {
+  function addToQueue(trackId: string, next: boolean): boolean {
     const state = queueRef.current
     if (state.entries.length >= queueEntryLimit) {
       setError('Очередь вмещает до 50 000 элементов.')
-      return
+      return false
     }
     updateQueue(enqueue(state, newEntry(trackId, 'manual'), next))
+    return true
   }
 
   function seek(seconds: number): void {

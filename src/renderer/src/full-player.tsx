@@ -95,7 +95,7 @@ function FullPlayerContent({ playback, hasTracks, liked, likeDisabled, toggleLik
       <IconButton ref={exit} icon="collapse" label="Свернуть полноэкранный плеер" className="full-player-exit" onClick={close} />
       <div className="full-player-center">
         <div className="full-player-cover" data-paused={!playing}>
-          <Artwork key={url} url={url ?? null} eager onLoad={image => {
+          <Artwork url={url ?? null} eager onLoad={image => {
             const color = coverTint(image)
             if (url && color) setTint({ url, color })
           }} />
@@ -119,7 +119,7 @@ function FullPlayerContent({ playback, hasTracks, liked, likeDisabled, toggleLik
             </div>
           </div>
         </div>
-        <div className="full-track-info">
+        <div className="full-track-info" key={track?.id}>
           <h1 className="truncate" title={track?.title}>{track?.title ?? 'Трек не выбран'}</h1>
           <p className="muted truncate" title={track?.artist ?? undefined}>{track?.artist || 'Неизвестный исполнитель'}</p>
         </div>

@@ -46,10 +46,10 @@ export function MiniPlayer({ api }: { api: MiniPlayerApi }) {
         <div className="now-playing">
           {track ? <button type="button" className="player-cover-button" aria-label="На весь экран" title="На весь экран"
             onClick={() => request(api.showFull())}>
-            <Artwork key={track.artworkUrl} url={track.artworkUrl} eager />
+            <Artwork url={track.artworkUrl} eager />
             <span className="player-cover-expand"><Icon name="expand" /></span>
           </button> : <Artwork url={null} eager /> }
-          <div className="player-track">
+          <div className="player-track" key={JSON.stringify([track?.title, track?.artist])}>
             <p className="track-name truncate" title={track?.title}>{track?.title ?? 'Трек не выбран'}</p>
             <p className="muted truncate" title={track?.artist ?? undefined}>
               {track?.artist || (track ? 'Неизвестный исполнитель' : 'Откройте трек в библиотеке')}

@@ -166,16 +166,16 @@ export async function verifyPlayerExperience({ player, folder, run, click, waitF
   const queue = 'document.querySelector("footer [aria-controls=playback-queue]")'
   const lyricsButton = 'document.querySelector("footer [aria-controls=song-lyrics]")'
   await run(queue + '.click()')
-  await waitFor('!document.querySelector("#playback-queue").hidden && !document.querySelector("#song-lyrics")', 'queue closes the lyrics drawer')
+  await waitFor('!document.querySelector("#playback-queue").hidden && document.querySelector("#song-lyrics").hidden', 'queue closes the lyrics drawer')
   await run(lyricsButton + '.click()')
-  await waitFor('document.querySelector("#playback-queue").hidden && !!document.querySelector("#song-lyrics")', 'lyrics drawer closes the queue')
+  await waitFor('document.querySelector("#playback-queue").hidden && !document.querySelector("#song-lyrics").hidden', 'lyrics drawer closes the queue')
   player.webContents.sendInputEvent({ type: 'keyDown', keyCode: 'Escape' })
   player.webContents.sendInputEvent({ type: 'keyUp', keyCode: 'Escape' })
-  await waitFor('!document.querySelector("#song-lyrics") && document.activeElement === ' + lyricsButton, 'Escape closes lyrics and restores focus')
+  await waitFor('document.querySelector("#song-lyrics").hidden && document.activeElement === ' + lyricsButton, 'Escape closes lyrics and restores focus')
   await run(lyricsButton + '.click()')
-  await waitFor('!!document.querySelector("#song-lyrics")', 'lyrics can reopen')
+  await waitFor('!document.querySelector("#song-lyrics").hidden', 'lyrics can reopen')
   await run(lyricsButton + '.click()')
-  await waitFor('!document.querySelector("#song-lyrics")', 'same button closes lyrics')
+  await waitFor('document.querySelector("#song-lyrics").hidden', 'same button closes lyrics')
   await run(lyricsButton + '.click()')
   await waitFor('!!document.querySelector("#song-lyrics .lyrics-plain")', 'reading mode is restored')
 

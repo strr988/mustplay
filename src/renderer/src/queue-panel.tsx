@@ -1,6 +1,7 @@
 import { useLayoutEffect, useRef, useState } from 'react'
 import type { RefObject } from 'react'
 import { Artwork } from './artwork'
+import { useActionFeedback } from './action-feedback'
 import { IconButton } from './icons'
 import { ListPager, pageSize } from './list-pager'
 import { formatTime } from './playback'
@@ -9,13 +10,19 @@ import type { usePlayback } from './playback'
 export function TrackQueueActions({ title, disabled, add }: {
   title: string
   disabled: boolean
-  add: (next: boolean) => void
+  add: (next: boolean) => boolean
 }) {
+  const [confirmed, showFeedback] = useActionFeedback<'next' | 'append'>()
+  function addTrack(next: boolean) {
+    showFeedback(add(next) ? next ? 'next' : 'append' : null)
+  }
   return <span className="track-queue-actions">
-    <IconButton icon="nextInQueue" label={'Воспроизвести следующим: ' + title} title="Воспроизвести следующим"
-      disabled={disabled} onClick={() => add(true)} />
-    <IconButton icon="plus" label={'Добавить в очередь: ' + title} title="Добавить в очередь"
-      disabled={disabled} onClick={() => add(false)} />
+    <IconButton icon={confirmed === 'next' ? 'check' : 'nextInQueue'} label={'Воспроизвести следующим: ' + title}
+      title="Воспроизвести следующим" data-track-action="next" data-confirmed={confirmed === 'next'}
+      disabled={disabled} onClick={() => addTrack(true)} />
+    <IconButton icon={confirmed === 'append' ? 'check' : 'plus'} label={'Добавить в очередь: ' + title}
+      title="Добавить в очередь" data-track-action="append" data-confirmed={confirmed === 'append'}
+      disabled={disabled} onClick={() => addTrack(false)} />
   </span>
 }
 
@@ -28,12 +35,16 @@ export function QueuePanel({ playback, open, close, closeButton, id = 'playback-
 }) {
   const { queue, entriesById, tracksById, track, loading, ready, mode } = playback
   const [requestedPage, setPage] = useState(0)
+  const [hasOpened, setHasOpened] = useState(false)
+  if (open && !hasOpened) setHasOpened(true)
   const body = useRef<HTMLDivElement>(null)
   const moveFocus = useRef<{ id: string; offset: -1 | 1 } | null>(null)
-  const page = open ? Math.min(requestedPage, Math.max(0, Math.ceil(queue.pending.length / pageSize) - 1)) : 0
+  const movedRow = useRef<{ row: HTMLLIElement; top: number } | null>(null)
+  const rowAnimation = useRef<Animation | null>(null)
+  const page = Math.min(requestedPage, Math.max(0, Math.ceil(queue.pending.length / pageSize) - 1))
   if (page !== requestedPage) setPage(page)
   const pageStart = page * pageSize
-  const visible = open ? queue.pending.slice(pageStart, pageStart + pageSize) : []
+  const visible = hasOpened ? queue.pending.slice(pageStart, pageStart + pageSize) : []
   useLayoutEffect(() => {
     if (!moveFocus.current) return
     const { id, offset } = moveFocus.current
@@ -44,9 +55,27 @@ export function QueuePanel({ playback, open, close, closeButton, id = 'playback-
     target?.focus()
   }, [page])
 
+  useLayoutEffect(() => {
+    const moved = movedRow.current
+    movedRow.current = null
+    if (!open || !moved?.row.isConnected || matchMedia('(prefers-reduced-motion: reduce)').matches) return
+    const delta = moved.top - moved.row.getBoundingClientRect().top
+    if (!delta) return
+    const style = getComputedStyle(moved.row)
+    rowAnimation.current = moved.row.animate([{ translate: `0 ${delta}px` }, { translate: '0 0' }], {
+      duration: Number.parseFloat(style.getPropertyValue('--motion-feedback')),
+      easing: style.getPropertyValue('--motion-ease').trim(),
+    })
+  }, [open, queue.pending])
+
   function move(id: string, index: number, offset: -1 | 1, button: HTMLButtonElement) {
     const destination = index + offset
     const nextPage = Math.floor(destination / pageSize)
+    const row = button.closest('li')
+    if (row && nextPage === page && !matchMedia('(prefers-reduced-motion: reduce)').matches) {
+      movedRow.current = { row, top: row.getBoundingClientRect().top }
+    }
+    rowAnimation.current?.cancel()
     if (nextPage !== page) {
       moveFocus.current = { id, offset }
       setPage(nextPage)
@@ -56,8 +85,8 @@ export function QueuePanel({ playback, open, close, closeButton, id = 'playback-
     playback.move(id, offset)
   }
 
-  return <aside id={id} className="queue-panel" aria-labelledby={id + '-heading'} hidden={!open}>
-    {open && <>
+  return <aside id={id} className="queue-panel" aria-labelledby={id + '-heading'} hidden={!open} inert={!open}>
+    {hasOpened && <>
       <div className="queue-heading">
         <h2 id={id + '-heading'}>Очередь</h2>
         <IconButton ref={closeButton} icon="close" label="Закрыть очередь" onClick={close} />
@@ -65,7 +94,7 @@ export function QueuePanel({ playback, open, close, closeButton, id = 'playback-
       <div className="queue-body" ref={body}>
         <h3 className="queue-current-heading">Сейчас играет</h3>
         <div className="queue-current">
-          <Artwork key={track?.artworkUrl} url={track?.artworkUrl ?? null} />
+          <Artwork url={track?.artworkUrl ?? null} eager />
           <div className="min-w-0">
             <p className="track-name truncate" title={track?.title}>
               {track?.title ?? (queue.current ? 'Файл недоступен' : 'Трек не выбран')}

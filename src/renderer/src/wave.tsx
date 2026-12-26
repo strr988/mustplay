@@ -2,6 +2,7 @@ import { waveModes } from '../../shared/contracts'
 import type { RefObject } from 'react'
 import type { WaveMode } from '../../shared/contracts'
 import { Icon } from './icons'
+import { Artwork } from './artwork'
 import type { RecommendationExplanation } from './playback'
 import type { AudioEffects } from './audio-effects'
 import { WavePulse } from './wave-pulse'
@@ -36,6 +37,14 @@ function Explanation({ value }: { value?: RecommendationExplanation }) {
   return <details className="wave-explanation">
     <summary>Почему этот трек?</summary>
     <p>{reason}</p>
+    <ul className="wave-reasons">
+      <li>Из вашей библиотеки</li>
+      <li>Подборка «{modes[calculation.mode].label}»</li>
+      {decision.selection !== 'only-eligible' && factors.filter(key => decision.factors[key] > 0)
+        .map(key => <li key={key}>{factorLabels[key]}</li>)}
+    </ul>
+    <details className="wave-diagnostics">
+      <summary>Технические подробности</summary>
     {decision.recentRelaxed ? <p>Все оставшиеся треки были недавними. Алгоритм вернул самый давний из них.</p> :
       decision.recentExcluded > 0 && <p>Недавние треки исключены из выбора.</p>}
     {decision.sameArtistExcluded > 0 && <p>Алгоритм исключил повторы предыдущего исполнителя.</p>}
@@ -48,8 +57,6 @@ function Explanation({ value }: { value?: RecommendationExplanation }) {
     {decision.selection !== 'only-eligible' && factors.length > 0 && <ul>
       {factors.map(key => <li key={key}>{factorLabels[key]}</li>)}
     </ul>}
-    <details className="wave-diagnostics">
-      <summary>Технические подробности</summary>
       <dl>
         <dt>Итоговый балл</dt><dd>{decision.score}</dd>
         {factors.map(key => <div key={key}><dt>{factorLabels[key]}</dt><dd>{decision.factors[key]}</dd></div>)}
@@ -66,7 +73,7 @@ function Explanation({ value }: { value?: RecommendationExplanation }) {
   </details>
 }
 
-export function Wave({ mode, saving, changeMode, empty, unavailable, ready, active, playing, loading, visible, audio, effects, pulseIntensity, title, notice, recommendation, start, openLibrary }: {
+export function Wave({ mode, saving, changeMode, empty, unavailable, ready, active, playing, loading, visible, audio, effects, pulseIntensity, title, artist, artworkUrl, notice, recommendation, start, openLibrary }: {
   mode: WaveMode | null
   saving: boolean
   changeMode: (mode: WaveMode) => void
@@ -81,6 +88,8 @@ export function Wave({ mode, saving, changeMode, empty, unavailable, ready, acti
   pulseIntensity: number
   loading: boolean
   title?: string
+  artist?: string | null
+  artworkUrl?: string | null
   notice: string
   recommendation?: { entryId: string; explanation?: RecommendationExplanation }
   start: () => void
@@ -88,12 +97,11 @@ export function Wave({ mode, saving, changeMode, empty, unavailable, ready, acti
 }) {
   const status = notice || (loading && active ? 'Подбираем трек…' :
     active && title ? (playing ? 'Сейчас играет · ' : 'На паузе · ') + title : '')
-  return <>
-    <div className="wave-hero">
-      <WavePulse audio={audio} effects={effects} playing={visible && playing && !loading && pulseIntensity > 0} intensity={pulseIntensity} />
+  return <div className="wave-station">
+    <div className="wave-hero" data-active={active} data-playing={active && playing}>
       <div className="wave-intro">
         <h1>Моя волна</h1>
-        <p>Радио из вашей библиотеки. Подборка учитывает лайки, дослушивания и пропуски и обновляется по мере прослушивания.</p>
+        <p>Ваше личное радио из музыки в библиотеке. Слушайте любимое и открывайте то, до чего ещё не дошли.</p>
         <div className="wave-start">
           <button type="button" className="primary" disabled={!ready || !mode || saving || loading || empty}
             onClick={start}><Icon name={active && !notice ? 'next' : 'play'} />
@@ -101,23 +109,33 @@ export function Wave({ mode, saving, changeMode, empty, unavailable, ready, acti
           </button>
           {empty && <button type="button" className="secondary" onClick={openLibrary}>Открыть библиотеку</button>}
         </div>
-        {status && <p className="wave-status" role="status">{status}</p>}
+        {status && <p className="wave-status" role="status"><span key={status} className="wave-status-copy">{status}</span></p>}
         {empty && <p className="wave-status">Добавьте музыку в библиотеку, чтобы запустить радио.</p>}
         {unavailable && <p className="wave-status">Файлы из библиотеки сейчас недоступны. При запуске плеер проверит источники.</p>}
       </div>
+      <div className="wave-now">
+        <Artwork eager url={active ? artworkUrl ?? null : null} />
+        <div className="wave-now-copy" key={active ? title : undefined}>
+          <span className="muted">{active && title ? 'В эфире волны' : 'Персональная станция'}</span>
+          <strong>{active && title ? title : 'Из вашей библиотеки'}</strong>
+          {active && title && artist && <span className="muted">{artist}</span>}
+        </div>
+        <WavePulse audio={audio} effects={effects} playing={visible && active && playing && !loading && pulseIntensity > 0} intensity={pulseIntensity} />
+      </div>
     </div>
-    {active && title && !loading && recommendation &&
-      <Explanation key={recommendation.entryId} value={recommendation.explanation} />}
     <fieldset className="wave-modes" disabled={!mode} aria-busy={saving}>
-      <legend>Режим рекомендаций</legend>
+      <legend>Характер волны</legend>
       <div className="wave-mode-grid">
         {waveModes.map(value => <label key={value} className="wave-mode" data-selected={mode === value}>
           <input type="radio" name="wave-mode" value={value} checked={mode === value}
             aria-describedby={'wave-mode-' + value} onChange={() => changeMode(value)} />
+          <Icon name={value === 'familiar' ? 'heart' : value === 'balance' ? 'wave' : 'search'} />
           <span className="mode-label">{modes[value].label}</span>
           <span className="muted" id={'wave-mode-' + value}>{modes[value].description}</span>
         </label>)}
       </div>
     </fieldset>
-  </>
+    {active && title && !loading && recommendation &&
+      <Explanation key={recommendation.entryId} value={recommendation.explanation} />}
+  </div>
 }

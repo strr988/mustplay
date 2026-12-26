@@ -35,6 +35,7 @@ export function App() {
   const [libraryLoadFailed, setLibraryLoadFailed] = useState(false)
   const [loadAttempt, setLoadAttempt] = useState(0)
   const [scan, setScan] = useState<'import' | 'rescan' | 'remove' | null>(null)
+  const scanning = useRef(false)
   const [importNotice, setImportNotice] = useState<{ text: string; processed?: number }>()
   const [issues, setIssues] = useState<ImportIssue[]>([])
   const [notice, setNotice] = useState('')
@@ -179,11 +180,16 @@ export function App() {
   }
 
   function openSection(next: Section) {
-    if (next !== section) content.current?.scrollTo(0, 0)
+    if (next !== section && content.current) sectionScroll.current[section] = content.current.scrollTop
     setSection(next)
     if (side && compactQueue) setSide(null)
     if (next !== section && (next === 'library' || next === 'playlists')) void refreshTracks()
   }
+
+  const sectionScroll = useRef<Partial<Record<Section, number>>>({})
+  useLayoutEffect(() => {
+    content.current?.scrollTo(0, sectionScroll.current[section] ?? 0)
+  }, [section])
 
   /** Opens the playlist an import just created, optionally starting playback. */
   function openImportedPlaylist(playlistId: string, play: boolean) {
@@ -198,7 +204,8 @@ export function App() {
 
   function openSettings(target: SettingsSection) {
     setSettingsSection(target)
-    content.current?.scrollTo(0, 0)
+    sectionScroll.current.settings = 0
+    if (section === 'settings') content.current?.scrollTo(0, 0)
     openSection('settings')
   }
 
@@ -303,7 +310,8 @@ export function App() {
   useEffect(() => { void refreshFolders() }, [])
 
   async function removeFolder(id: string): Promise<void> {
-    if (scan) return
+    if (scanning.current) return
+    scanning.current = true
     setScan('remove')
     try {
       const result = await window.mustplay.removeMusicFolder(id)
@@ -317,26 +325,28 @@ export function App() {
     } catch {
       setImportNotice({ text: 'Не удалось исключить папку.' })
     } finally {
+      scanning.current = false
       setScan(null)
     }
   }
 
-  async function scanLibrary(mode: 'import' | 'rescan'): Promise<void> {
-    if (scan) return
+  async function scanLibrary(mode: 'import' | 'rescan'): Promise<boolean> {
+    if (scanning.current) return false
+    scanning.current = true
     const rescan = mode === 'rescan'
     const failure = rescan ? 'Не удалось обновить медиатеку.' : 'Не удалось импортировать папку.'
     setScan(mode)
     try {
       const result = await (rescan ? window.mustplay.rescanLibrary() : window.mustplay.importFolder())
-      if (result.status === 'cancelled') return
+      if (result.status === 'cancelled') return false
       setIssues(result.status === 'complete' ? result.issues : [])
       if (result.status === 'failed') {
         setImportNotice({ text: rescan ? failure : 'Не удалось открыть папку.' })
-        return
+        return false
       }
       if (result.status === 'no-folders') {
         setImportNotice({ text: 'Сначала выберите папку с музыкой.' })
-        return
+        return false
       }
       trackRead.current++
       setTracks(result.tracks)
@@ -345,10 +355,13 @@ export function App() {
       setImportNotice(result.processed > 0 ?
         { text: 'Файлов обработано: ' + result.processed, processed: result.processed } :
         { text: rescan ? 'В импортированных папках нет поддерживаемых аудиофайлов.' : 'В папке нет поддерживаемых аудиофайлов.' })
+      return true
     } catch {
       setIssues([])
       setImportNotice({ text: failure })
+      return false
     } finally {
+      scanning.current = false
       setScan(null)
     }
   }
@@ -377,7 +390,7 @@ export function App() {
             <div hidden={section !== 'library'}>
               <Library tracks={tracks} loading={libraryLoading} loadFailed={libraryLoadFailed} retryLoad={retryLibrary}
                 scan={scan} notice={importNotice} issues={issues} importFolder={() => void scanLibrary('import')}
-                rescanLibrary={() => void scanLibrary('rescan')} folders={folders} folderListError={folderListError}
+                rescanLibrary={() => scanLibrary('rescan')} folders={folders} folderListError={folderListError}
                 removeFolder={id => void removeFolder(id)} retryFolders={() => void refreshFolders()}
                 activeId={playback.track?.id} playing={playback.playing} ready={playback.ready}
                 likedIds={likedTrackIds} likeDisabled={likeDisabled} toggleLike={id => void toggleLike(id)}
@@ -397,7 +410,8 @@ export function App() {
                 visible={section === 'wave' && !fullPlayerOpen} audio={playback.audioProps.ref}
                 effects={playback.audioEffects} pulseIntensity={wavePulse ?? defaultWavePulse}
                 recommendation={playback.recommendation}
-                title={playback.track?.title} notice={playback.waveNotice} start={playback.startWave}
+                title={playback.track?.title} artist={playback.track?.artist} artworkUrl={playback.track?.artworkUrl}
+                notice={playback.waveNotice} start={playback.startWave}
                 openLibrary={() => { openSection('library'); libraryLink.current?.focus() }} />
             </div>
             <div hidden={section !== 'playlists'}>
@@ -414,10 +428,10 @@ export function App() {
         </main>
         {playback.error && <p className="playback-error" role="alert">{playback.error}</p>}
       </div>
-      {covered && <div className="queue-scrim" aria-hidden="true" onClick={side === 'queue' ? closeQueue : closeLyrics} />}
+      <div className="queue-scrim" hidden={!covered} aria-hidden="true" onClick={side === 'queue' ? closeQueue : closeLyrics} />
       <QueuePanel playback={playback} open={queueOpen} close={closeQueue} closeButton={closeButton} />
-      {lyricsOpen && <LyricsDrawer track={playback.track} result={lyrics} close={closeLyrics} closeButton={lyricsCloseButton}
-        openTextMusic={() => openFullPlayer(false, true)} />}
+      <LyricsDrawer track={playback.track} result={lyrics} open={lyricsOpen} close={closeLyrics} closeButton={lyricsCloseButton}
+        openTextMusic={() => openFullPlayer(false, true)} />
     </div>
     <Player {...playerControls} openMini={openMini} fullPlayerButton={fullPlayerButton} openFullPlayer={() => openFullPlayer()}
       queueOpen={queueOpen} queueButton={queueButton} toggleQueue={() => queueOpen ? closeQueue() : setSide('queue')}

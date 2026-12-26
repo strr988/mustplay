@@ -36,7 +36,9 @@ export async function verifyInterface({ player, run, click, waitFor, waitForAudi
   const size = async (width, height) => {
     player.setContentSize(width, height)
     await waitFor('innerWidth === ' + width + ' && innerHeight === ' + height, 'viewport ' + width + ' × ' + height)
-    assert.equal(await run(noOverflow), true)
+    assert.equal(await run(noOverflow), true, `viewport ${width} × ${height}: ` + await run(`JSON.stringify(
+      [...document.querySelectorAll('main, footer, .playlist-collection, .playlist-content, .playlist-detail, .playlist-shelf')]
+        .map(element => [element.className, element.clientWidth, element.scrollWidth]))`))
   }
   const capture = async name => {
     if (!output) return
@@ -139,6 +141,7 @@ export async function verifyInterface({ player, run, click, waitFor, waitForAudi
   assert.equal(await run('document.activeElement.matches(".play-button")'), true)
   key('Enter')
   const source = await waitForAudio('!audio.paused && audio.currentTime > 0.1', 'keyboard starts playback')
+  await waitFor('document.querySelectorAll(".playing-mark[data-playing=true] i").length === 3', 'one active track shows three bars')
   await run('void (window.originalAudio = document.querySelector("audio"))')
 
   await focus('nav button[aria-label="Моя волна"]')
@@ -151,6 +154,7 @@ export async function verifyInterface({ player, run, click, waitFor, waitForAudi
   assert.equal(await run('document.activeElement.matches(".play-button")'), true)
   key('Enter')
   await waitForAudio('audio.paused', 'keyboard pauses playback')
+  await waitFor('document.querySelector(".playing-mark")?.dataset.playing === "false"', 'paused track retains its marker')
 
   const events = () => run('window.mustplay.getListeningData().then(data => data.events)')
   await waitFor('(async () => (await window.mustplay.getListeningData()).events.length === 1)()', 'one started event')
@@ -159,6 +163,7 @@ export async function verifyInterface({ player, run, click, waitFor, waitForAudi
   await click('Библиотека')
   await click('Воспроизвести следующим: ' + longTitle)
   await click('Добавить в очередь: ' + longTitle)
+  await waitFor('!!document.querySelector("[data-track-action=append][data-confirmed=true] [data-icon=check]")', 'accepted queue addition shows a check')
   const pending = await run('window.mustplay.getPlaybackSession().then(session => session.queue.pending.length)')
   assert.equal(pending, catalogSize + 1)
   assert.equal(await run('document.querySelector(".queue-panel").hidden'), true)
@@ -175,7 +180,7 @@ export async function verifyInterface({ player, run, click, waitFor, waitForAudi
     assert.equal(await run('document.querySelector("footer").getBoundingClientRect().height'), playerHeight)
     assert.equal(await run('document.querySelector("main").inert'), width < 1080)
     assert.equal(await run('document.querySelector(".section-nav").inert'), width < 1080)
-    assert.equal(await run('!!document.querySelector(".queue-scrim")'), width < 1080)
+    assert.equal(await run('!document.querySelector(".queue-scrim").hidden'), width < 1080)
     const openedWidth = await run('document.querySelector("main").getBoundingClientRect().width')
     assert.ok(width < 1080 ? openedWidth === mainWidth : openedWidth < mainWidth)
     const firstPage = await pendingRows()
@@ -226,11 +231,14 @@ export async function verifyInterface({ player, run, click, waitFor, waitForAudi
     if (width === 1280) await capture('03-queue-docked-1280x800')
     key('Escape')
     await waitFor('document.querySelector(".queue-panel").hidden && document.activeElement.matches(".queue-toggle")', 'Escape closes queue and restores focus')
+    await waitFor('getComputedStyle(document.querySelector(".queue-panel")).display === "none"', 'queue exit completes before resizing')
     if (width === 620 && v8) {
       const repeat = '.repeat-control'
       await mouseClick(repeat)
       await waitFor('document.querySelector(".repeat-control").dataset.repeat === "all"', 'repeat all by mouse')
       assert.equal(await run('getComputedStyle(document.querySelector(".repeat-control")).outlineStyle'), 'none')
+      await waitFor('!document.querySelector(".repeat-control").getAnimations().some(animation => animation.playState === "running")',
+        'repeat active background settles')
       const activeBackground = await run('getComputedStyle(document.querySelector(".repeat-control")).backgroundColor')
       await focus(repeat)
       key('Enter')
@@ -263,14 +271,14 @@ export async function verifyInterface({ player, run, click, waitFor, waitForAudi
   await click('Создать плейлист')
   await setInput('[aria-label="Название плейлиста"]', 'Ночная смена')
   await click('Сохранить')
-  await waitFor('document.querySelector(\'select[aria-label="Трек для добавления"]\')?.value', 'new playlist has the requested track preselected')
-  await click('Добавить')
+  await waitFor('!!document.querySelector(".playlist-result [data-requested]")', 'requested track is highlighted')
+  await click('Добавить: ' + longTitle)
   await waitFor('!!document.querySelector(".playlist-track")', 'track added via the library shortcut')
   for (const [index, title] of ['Полярная ночь', 'Километр тишины'].entries()) {
     await click('Библиотека')
     await click('Добавить в плейлист: ' + title)
-    await waitFor('document.activeElement.getAttribute("aria-label") === "Трек для добавления"', 'library shortcut focuses the track picker')
-    await click('Добавить')
+    await waitFor('document.activeElement.matches(".playlist-result [data-requested]")', 'library shortcut focuses the track picker')
+    await click('Добавить: ' + title)
     await waitFor('document.querySelectorAll(".playlist-track").length === ' + (index + 2), 'another track added')
   }
   await run('document.querySelector("main").scrollTop = 0')
@@ -282,14 +290,10 @@ export async function verifyInterface({ player, run, click, waitFor, waitForAudi
   await waitFor('document.querySelector(".playlist-identity h2").textContent === ' + JSON.stringify(longName), 'long playlist name is shown in the detail header')
   for (const [width, height] of [[620, 700], [900, 700], [1280, 800], [1480, 1024]]) await size(width, height)
   await size(620, 700)
-  const playlistPicker = 'select[aria-label="Выбрать плейлист"]'
-  await openPicker(playlistPicker)
-  await capture('12-playlist-picker')
-  await closePicker(playlistPicker)
-  const trackPicker = 'select[aria-label="Трек для добавления"]'
-  await openPicker(trackPicker)
-  await capture('13-track-picker')
-  await closePicker(trackPicker)
+  assert.equal(await run('document.querySelector(".playlist-choice[aria-current] strong").textContent'), longName)
+  await setInput('[aria-label="Найти трек для добавления"]', 'Glass Harbor')
+  await waitFor('document.querySelectorAll(".playlist-result").length === 1', 'library search narrows results')
+  await capture('13-playlist-library-search')
   await click('Удалить плейлист')
   await waitFor('document.activeElement.textContent === "Отмена"', 'delete confirmation starts on the safe action')
   assert.match(await run('document.querySelector(".playlist-confirm").innerText'), new RegExp(longName))
@@ -325,6 +329,8 @@ export async function verifyInterface({ player, run, click, waitFor, waitForAudi
   await click('Без звука')
   await waitFor('Number(document.querySelector(".wave-art").style.getPropertyValue("--wave-level")) > 0.01', 'Wave follows audio after unmuting')
   await waitFor('document.querySelector(".wave-status[role=status]")?.innerText.includes("Сейчас играет")', 'Wave reports active playback')
+  assert.equal(await run('document.querySelector(".wave-now strong").textContent === document.querySelector("footer .track-name").textContent'), true)
+  assert.equal(await run('document.querySelector(".wave-mode[data-selected=true] input").value'), 'discovery')
   await capture('02-wave-900x700')
   await waitFor('!!document.querySelector(".wave-explanation summary")', 'Wave explanation is available')
   await click('Пауза')
@@ -341,4 +347,53 @@ export async function verifyInterface({ player, run, click, waitFor, waitForAudi
     await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)))
   })()`)
   await capture('09-wave-diagnostics-1280x900')
+
+  await size(900, 700)
+  await click('Библиотека')
+  const libraryScroll = await run(`(() => {
+    const content = document.querySelector('main')
+    content.scrollTop = 380
+    return content.scrollTop
+  })()`)
+  assert.ok(libraryScroll > 0)
+  await click('Моя волна')
+  await click('Библиотека')
+  assert.equal(await run('document.querySelector("main").scrollTop'), libraryScroll)
+
+  await openQueue()
+  key('Escape')
+  await openQueue()
+  assert.equal(await run('document.querySelector(".queue-panel").inert'), false)
+  key('Escape')
+  await waitFor('getComputedStyle(document.querySelector(".queue-panel")).display === "none"', 'compact queue finishes closing')
+
+  webContents.debugger.attach('1.3')
+  try {
+    await webContents.debugger.sendCommand('Emulation.setEmulatedMedia', {
+      features: [{ name: 'prefers-reduced-motion', value: 'reduce' }],
+    })
+    await waitFor('matchMedia("(prefers-reduced-motion: reduce)").matches', 'reduced motion is active')
+    await openQueue()
+    assert.equal(await run('getComputedStyle(document.querySelector(".queue-panel")).transitionDuration'), '0s, 0s, 0s')
+    key('Escape')
+    await waitFor('document.activeElement.matches(".queue-toggle") && document.querySelector(".queue-panel").inert', 'reduced-motion close restores focus')
+  } finally {
+    webContents.debugger.detach()
+  }
+
+  await click('Полярная ночь')
+  await waitFor('document.querySelector("footer .cover-layer img")?.naturalWidth > 0', 'first player cover is decoded')
+  const coverWidth = await run('document.querySelector("footer .playback-artwork").offsetWidth')
+  await click('Километр тишины')
+  await click('Полярная ночь')
+  await click('Километр тишины')
+  const latestCover = await run(`(async () => (await window.mustplay.getTracks())
+    .find(track => track.title === 'Километр тишины').artworkUrl)()`)
+  await waitFor(`(() => {
+    const image = document.querySelector('footer .cover-layer img')
+    return image?.naturalWidth > 0 && image.src === ${JSON.stringify(latestCover)} &&
+      document.querySelector('footer .track-name').textContent === 'Километр тишины'
+  })()`, 'rapid selection leaves the newest cover visible')
+  assert.equal(await run('document.querySelector("footer .playback-artwork").offsetWidth'), coverWidth)
+  assert.equal(await run('document.querySelector("audio") === window.originalAudio'), true)
 }

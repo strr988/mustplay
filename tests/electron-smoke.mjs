@@ -301,6 +301,7 @@ export async function verify(folder, profile, phase, preload = fileURLToPath(new
     await mkdir(empty)
     await click('Обновить')
     await waitFor('document.querySelector("main").innerText.includes("Сначала выберите папку")', 'empty profile suggests importing')
+    assert.equal(await run('document.querySelector(".library-refresh").dataset.confirmed'), 'false')
     dialog.showOpenDialog = async () => ({ canceled: false, filePaths: [empty] })
     await click(importLabel)
     await waitFor('document.querySelector("main").innerText.includes("В папке нет")', 'empty folder registered')
@@ -310,6 +311,7 @@ export async function verify(folder, profile, phase, preload = fileURLToPath(new
     dialog.showOpenDialog = async () => { dialogs++; return { canceled: true, filePaths: [] } }
     await click('Обновить')
     await waitFor('document.querySelectorAll("tbody tr").length === 1', 'rescan discovers file in previously empty folder')
+    await waitFor('!!document.querySelector(".library-refresh [data-icon=check]")', 'successful rescan shows a check')
     assert.equal(dialogs, 0)
     return
   }
@@ -908,14 +910,14 @@ export async function verify(folder, profile, phase, preload = fileURLToPath(new
     await click('Создать плейлист')
     await setInput('input[aria-label="Название плейлиста"]', '  В дороге  ')
     await click('Сохранить')
-    await waitFor('document.querySelector(\'select[aria-label="Выбрать плейлист"] option\')?.text === "В дороге"', 'playlist created')
+    await waitFor('document.querySelector(".playlist-choice strong")?.textContent === "В дороге"', 'playlist created')
     await click('Переименовать')
     await setInput('input[aria-label="Название плейлиста"]', 'Два тона')
     await click('Сохранить')
-    await waitFor('document.querySelector(\'select[aria-label="Выбрать плейлист"] option\').text === "Два тона"', 'playlist renamed')
-    for (const [index, id] of [mp3Id, flacId].entries()) {
-      await choose('Трек для добавления', id)
-      await click('Добавить')
+    await waitFor('document.querySelector(".playlist-choice strong").textContent === "Два тона"', 'playlist renamed')
+    await click('Добавить треки')
+    for (const [index, title] of ['Test Tone MP3', 'Test Tone FLAC'].entries()) {
+      await click('Добавить: ' + title)
       await waitFor(`document.querySelectorAll('.playlist-track').length === ${index + 1}`, 'track added from library')
     }
     const [playlist] = await run('window.mustplay.getPlaylists()')
@@ -973,7 +975,7 @@ export async function verify(folder, profile, phase, preload = fileURLToPath(new
     assert.equal((await run('window.mustplay.getPlaylists()')).length, 1)
     await click('Удалить плейлист')
     await click('Подтвердить удаление')
-    await waitFor('!document.querySelector(\'select[aria-label="Выбрать плейлист"]\')', 'playlist removed after confirmation')
+    await waitFor('!document.querySelector(".playlist-choice")', 'playlist removed after confirmation')
     assert.deepEqual(await run('window.mustplay.getPlaylists()'), [])
     assert.equal((await run('window.mustplay.getTracks()')).length, 2)
     return
@@ -1009,7 +1011,7 @@ export async function verify(folder, profile, phase, preload = fileURLToPath(new
           'exitMiniFullscreen', 'getLyricsMode', 'setLyricsMode', 'getThemePreference',
           'resetPipelineFolder', 'resetYandexFolder',
           'getYandexSettings', 'setYandexToken', 'setYandexQuality', 'setYandexLyrics', 'setYandexEmbedCover',
-          'chooseYandexFolder', ...(app.isPackaged && Number(app.getVersion().split('.')[1]) < 12 ? ['openYandexTokenPage'] : []), 'yandexSearch', 'yandexDownload', 'yandexCancelDownload',
+          'chooseYandexFolder', ...(${app.isPackaged && Number(app.getVersion().split('.')[1]) < 12} ? ['openYandexTokenPage'] : []), 'yandexSearch', 'yandexDownload', 'yandexCancelDownload',
           'getYandexDownloads'].filter(key => key in window.mustplay).map(key => window.mustplay[key]()))]
         .map(result => result.then(() => 'unexpectedly accepted', error => error.message))
     )`)

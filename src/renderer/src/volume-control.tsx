@@ -10,6 +10,7 @@ export function VolumeControl({ volume, toggleMute, setVolumeLevel, fullscreen =
 }) {
   const [pointerFocus, setPointerFocus] = useState(false)
   const level = Math.round((volume?.level ?? 1) * 100)
+  const iconLevel = level === 0 ? 'zero' : level <= 33 ? 'low' : level <= 67 ? 'medium' : 'high'
 
   return <div className={fullscreen ? 'volume-control full-volume' : 'volume-control player-volume'}
     data-pointer-focus={pointerFocus || undefined}
@@ -19,6 +20,7 @@ export function VolumeControl({ volume, toggleMute, setVolumeLevel, fullscreen =
       if (!event.currentTarget.contains(event.relatedTarget)) setPointerFocus(false)
     }}>
     <IconButton icon={volume?.muted ? 'mute' : 'volume'} label="Без звука"
+      className="volume-button" data-level={iconLevel}
       title={volume?.muted ? 'Включить звук' : 'Отключить звук'}
       aria-pressed={volume?.muted ?? false} disabled={!volume} onClick={toggleMute} />
     <div className="volume-slider">
